@@ -52,6 +52,10 @@ The final report always prints one line for **each** order ID with both the dest
 
 These are the **observed final counts from the local synthetic run** in `demo-output/measurements-final.json`, not live Google Sheets results. Counts of transport dispatch attempts are not counts of committed business effects.
 
+### v0.1.1 recovery read-back guard
+
+`recover()` promotes a destination row to `COMMITTED` only when **exactly one** row exists for that `order_id` and that row's amount, stable `operation_key`, and `attempt_id` match the original Ledger intent. Otherwise it returns `NEEDS_REVIEW_CONTENT_MISMATCH`, persists `Ledger.state=NEEDS_REVIEW`, and makes **zero** extra dispatches. Three negative controls assert that each of these cases stays in NEEDS_REVIEW, including after a second recovery call: two matching rows; one row with amount `200` when the durable fixture expectation is `100`; one row with a different attempt ID. For real data, obtain the expected amount from the durable original order rather than a retry request. Run all six tests with the command above.
+
 ## Claims and non-goals
 
 - **Destination rows are the result, ledger records the decision; neither alone proves the other.** A lost response can follow a successful append. A timeout with the first request still alive can be followed by a later commit.

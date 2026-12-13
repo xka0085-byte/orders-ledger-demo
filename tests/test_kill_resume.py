@@ -90,6 +90,40 @@ class KillResumeTest(unittest.TestCase):
             self.assertEqual(fixture.ledger("order-3"), ("COMMITTED", 1))
             self.assertEqual(fixture.dispatch_count("order-3"), 1)
 
+    def assert_recovery_needs_review(self, rows):
+        """Assert mismatched destination evidence never becomes COMMITTED."""
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = module.SheetsFixture(Path(directory) / "fixture.sqlite3")
+            with fixture.connect() as db:
+                db.execute(
+                    "INSERT INTO Ledger VALUES (?, ?, ?, ?, ?)",
+                    ("order-2", "IN_FLIGHT", 1, "create:order-2", module.timestamp()),
+                )
+                db.execute("INSERT INTO DispatchAudit VALUES (?, ?)", ("order-2", 1))
+                for amount, attempt_id in rows:
+                    db.execute(
+                        "INSERT INTO Orders VALUES (?, ?, ?, ?, ?)",
+                        ("order-2", amount, "create:order-2", attempt_id, module.timestamp()),
+                    )
+            before = fixture.dispatch_count("order-2")
+            self.assertEqual(fixture.recover("order-2"), "NEEDS_REVIEW_CONTENT_MISMATCH")
+            self.assertEqual(fixture.ledger("order-2"), ("NEEDS_REVIEW", 1))
+            self.assertEqual(fixture.order_count("order-2"), len(rows))
+            self.assertEqual(fixture.dispatch_count("order-2"), before)
+            # A second recovery call must remain unresolved, never append or
+            # hide the anomaly behind a COMMITTED state.
+            self.assertEqual(fixture.recover("order-2"), "NEEDS_REVIEW_CONTENT_MISMATCH")
+            self.assertEqual(fixture.dispatch_count("order-2"), before)
+
+    def test_two_matching_rows_are_needs_review(self):
+        self.assert_recovery_needs_review([(100, "attempt-1"), (100, "attempt-1")])
+
+    def test_wrong_amount_is_needs_review(self):
+        self.assert_recovery_needs_review([(200, "attempt-1")])
+
+    def test_wrong_attempt_id_is_needs_review(self):
+        self.assert_recovery_needs_review([(100, "attempt-2")])
+
     def test_command_line_prints_joined_summary(self):
         with tempfile.TemporaryDirectory() as directory:
             db_path = Path(directory) / "fixture.sqlite3"

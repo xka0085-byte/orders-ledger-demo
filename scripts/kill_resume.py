@@ -118,24 +118,35 @@ class SheetsFixture:
         )
 
     def recover(self, order_id: str) -> str:
-        """Read Orders first; an unresolved in-flight attempt needs review, not redispatch."""
+        """Reconcile one exact destination row; ambiguous contents require review.
+
+        A nonempty lookup alone never proves which attempt wrote the row. The
+        stable operation key, expected amount, and original attempt must agree
+        with the ledger before promoting it to COMMITTED. This local fixture
+        knows the synthetic order amount (100); a real integration must obtain
+        the expected business amount from its durable input, not a retry body.
+        """
         with self.connect() as db:
-            row = db.execute(
-                "SELECT state, last_attempt FROM Ledger WHERE order_id = ?",
+            ledger = db.execute(
+                "SELECT state, last_attempt, operation_key FROM Ledger WHERE order_id = ?",
                 (order_id,),
             ).fetchone()
-            if row is None:
+            if ledger is None:
                 raise ValueError(f"no ledger row for {order_id}")
-            orders = db.execute(
-                "SELECT count(*) FROM Orders WHERE order_id = ?", (order_id,)
-            ).fetchone()[0]
-            if orders:
+            rows = db.execute(
+                "SELECT order_id, amount, operation_key, attempt_id "
+                "FROM Orders WHERE order_id = ?", (order_id,)
+            ).fetchall()
+            if rows:
+                correct = len(rows) == 1 and rows[0] == (
+                    order_id, 100, ledger[2], f"attempt-{ledger[1]}"
+                ) and ledger[2] == operation_key(order_id)
                 db.execute(
-                    "UPDATE Ledger SET state = 'COMMITTED', updated_at = ? WHERE order_id = ?",
-                    (timestamp(), order_id),
+                    "UPDATE Ledger SET state = ?, updated_at = ? WHERE order_id = ?",
+                    ("COMMITTED" if correct else "NEEDS_REVIEW", timestamp(), order_id),
                 )
-                return "FOUND_IN_ORDERS"
-            if row[0] in ("IN_FLIGHT", "NEEDS_REVIEW"):
+                return "FOUND_IN_ORDERS" if correct else "NEEDS_REVIEW_CONTENT_MISMATCH"
+            if ledger[0] in ("IN_FLIGHT", "NEEDS_REVIEW"):
                 db.execute(
                     "UPDATE Ledger SET state = 'NEEDS_REVIEW', updated_at = ? WHERE order_id = ?",
                     (timestamp(), order_id),

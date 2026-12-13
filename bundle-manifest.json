@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "README.md",
-      "bytes": 8537,
-      "sha256": "f2eae2785b6937c06e785b07603490797ad869c9e817d95eaa9735f574c7e864"
+      "bytes": 9306,
+      "sha256": "7bf4d49eef7ec79765e72c5a3e8b2742a07990b03694207b90dfab434b538822"
     },
     {
       "path": "fixtures/Orders-Ledger-template.xlsx",
@@ -30,13 +30,13 @@
     },
     {
       "path": "scripts/kill_resume.py",
-      "bytes": 16441,
-      "sha256": "bdfe80ef68b3f2ba14beb199cdf3f105c975dd33539e2512b00adf68dc348f8e"
+      "bytes": 17173,
+      "sha256": "ee9b3b44e422993890be26553d2eb07aac3151069fbf654f48dd340982afc3de"
     },
     {
       "path": "tests/test_kill_resume.py",
-      "bytes": 6615,
-      "sha256": "645e19b9ee9dc71a48d356c23e45c4ec503a5fa9788c44ee5a52a99ae084d829"
+      "bytes": 8507,
+      "sha256": "0ada2b17bd5dcdf969395bfd86d59f37c0adc1bd50436c48e9ddfb78c9ec76c7"
     },
     {
       "path": "demo-output/measurements-final.json",
@@ -48,5 +48,7 @@
       "bytes": 24576,
       "sha256": "4a4abf0787f9118309feb9aae38d59fc6102f77ebf907d28210d10eda31d079b"
     }
-  ]
+  ],
+  "release": "v0.1.1",
+  "note": "Strict recovery read-back and three NEEDS_REVIEW negative controls; binary fixture remains the v0.1.0 demonstrator snapshot."
 }
