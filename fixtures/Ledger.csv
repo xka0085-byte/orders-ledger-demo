@@ -1,0 +1,4 @@
+order_id,state,last_attempt,operation_key,updated_at
+order-1,PREPARED,,create:order-1,
+order-2,PREPARED,,create:order-2,
+order-3,IN_FLIGHT,held-attempt,create:order-3,

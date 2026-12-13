@@ -1,0 +1,162 @@
+{
+  "fixture_db": "demo-output\\sheets-final.sqlite3",
+  "events": [
+    "order-1 AFTER normal commit: Orders=1 Ledger=COMMITTED last_attempt=1 dispatch=1 worker_alive=False",
+    "order-1: normal dispatch and commit",
+    "order-2 BEFORE kill; Orders append committed: Orders=1 Ledger=IN_FLIGHT last_attempt=1 dispatch=1 worker_alive=True",
+    "order-2 AFTER kill; BEFORE recovery: Orders=1 Ledger=IN_FLIGHT last_attempt=1 dispatch=1 worker_alive=False",
+    "order-2: killed PID 38112 after Orders commit, before Ledger commit",
+    "order-2 AFTER recovery: Orders=1 Ledger=COMMITTED last_attempt=1 dispatch=1 worker_alive=False",
+    "order-2: recovery read Orders; dispatch delta = 0",
+    "order-3 BEFORE caller timeout: Orders=0 Ledger=IN_FLIGHT last_attempt=1 dispatch=1 worker_alive=True",
+    "order-3 AFTER caller timeout; BEFORE recovery: Orders=0 Ledger=IN_FLIGHT last_attempt=1 dispatch=1 worker_alive=True",
+    "order-3: caller timeout; initial request still in flight; Orders query empty",
+    "order-3 AFTER unresolved recovery; BEFORE release: Orders=0 Ledger=NEEDS_REVIEW last_attempt=1 dispatch=1 worker_alive=True",
+    "order-3: recovery saw IN_FLIGHT, marked NEEDS_REVIEW; additional dispatch = 0",
+    "order-3 AFTER release; BEFORE readback: Orders=1 Ledger=NEEDS_REVIEW last_attempt=1 dispatch=1 worker_alive=False",
+    "order-3 AFTER readback; COMMITTED: Orders=1 Ledger=COMMITTED last_attempt=1 dispatch=1 worker_alive=False",
+    "order-3: released original request; exactly one Orders commit"
+  ],
+  "windows": [
+    {
+      "order_id": "order-1",
+      "phase": "AFTER normal commit",
+      "orders_rows": 1,
+      "ledger_state": "COMMITTED",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 24284,
+      "worker_alive": false,
+      "worker_returncode": 0
+    },
+    {
+      "order_id": "order-2",
+      "phase": "BEFORE kill; Orders append committed",
+      "orders_rows": 1,
+      "ledger_state": "IN_FLIGHT",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 38112,
+      "worker_alive": true,
+      "worker_returncode": null
+    },
+    {
+      "order_id": "order-2",
+      "phase": "AFTER kill; BEFORE recovery",
+      "orders_rows": 1,
+      "ledger_state": "IN_FLIGHT",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 38112,
+      "worker_alive": false,
+      "worker_returncode": 1
+    },
+    {
+      "order_id": "order-2",
+      "phase": "AFTER recovery",
+      "orders_rows": 1,
+      "ledger_state": "COMMITTED",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 38112,
+      "worker_alive": false,
+      "worker_returncode": 1
+    },
+    {
+      "order_id": "order-3",
+      "phase": "BEFORE caller timeout",
+      "orders_rows": 0,
+      "ledger_state": "IN_FLIGHT",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 15164,
+      "worker_alive": true,
+      "worker_returncode": null
+    },
+    {
+      "order_id": "order-3",
+      "phase": "AFTER caller timeout; BEFORE recovery",
+      "orders_rows": 0,
+      "ledger_state": "IN_FLIGHT",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 15164,
+      "worker_alive": true,
+      "worker_returncode": null
+    },
+    {
+      "order_id": "order-3",
+      "phase": "AFTER unresolved recovery; BEFORE release",
+      "orders_rows": 0,
+      "ledger_state": "NEEDS_REVIEW",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 15164,
+      "worker_alive": true,
+      "worker_returncode": null
+    },
+    {
+      "order_id": "order-3",
+      "phase": "AFTER release; BEFORE readback",
+      "orders_rows": 1,
+      "ledger_state": "NEEDS_REVIEW",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 15164,
+      "worker_alive": false,
+      "worker_returncode": 0
+    },
+    {
+      "order_id": "order-3",
+      "phase": "AFTER readback; COMMITTED",
+      "orders_rows": 1,
+      "ledger_state": "COMMITTED",
+      "last_attempt": 1,
+      "dispatch_calls": 1,
+      "worker_pid": 15164,
+      "worker_alive": false,
+      "worker_returncode": 0
+    }
+  ],
+  "metrics": {
+    "order-1": {
+      "recovery_ms": 0.0,
+      "manual_steps": 0
+    },
+    "order-2": {
+      "recovery_ms": 2.6327,
+      "manual_steps": 0
+    },
+    "order-3": {
+      "recovery_ms": 5.2013,
+      "manual_steps": 0
+    }
+  },
+  "metric_definitions": {
+    "recovery_ms": "elapsed wall-clock milliseconds inside recovery readback calls; order-3 sums the unresolved and final readback calls, excluding request wait",
+    "manual_steps": "manual actions by a human during this fully scripted run; marker release is scripted, so zero for every order"
+  },
+  "summary": [
+    {
+      "order_id": "order-1",
+      "orders_rows": 1,
+      "ledger_state": "COMMITTED",
+      "last_attempt": 1,
+      "dispatch_calls": 1
+    },
+    {
+      "order_id": "order-2",
+      "orders_rows": 1,
+      "ledger_state": "COMMITTED",
+      "last_attempt": 1,
+      "dispatch_calls": 1
+    },
+    {
+      "order_id": "order-3",
+      "orders_rows": 1,
+      "ledger_state": "COMMITTED",
+      "last_attempt": 1,
+      "dispatch_calls": 1
+    }
+  ]
+}

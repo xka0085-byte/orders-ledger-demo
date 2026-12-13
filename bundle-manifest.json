@@ -1,0 +1,52 @@
+{
+  "format": "orders-ledger-demo-bundle-v1",
+  "repository": "xka0085-byte/orders-ledger-demo",
+  "source_snapshot": "artifacts/gareth-orders-ledger-demo/",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 8537,
+      "sha256": "f2eae2785b6937c06e785b07603490797ad869c9e817d95eaa9735f574c7e864"
+    },
+    {
+      "path": "fixtures/Orders-Ledger-template.xlsx",
+      "bytes": 5877,
+      "sha256": "4715ec348b0a45cd190bd692b489f55694d4dc66e49edcf43ce0338727c208de"
+    },
+    {
+      "path": "fixtures/Orders.csv",
+      "bytes": 53,
+      "sha256": "da707bffa95e6ab32fd1579e33866067116d160d2fbe0619c10c0948bdac7d69"
+    },
+    {
+      "path": "fixtures/Ledger.csv",
+      "bytes": 172,
+      "sha256": "4227f1bfe4f8eb2e573b8f7e02d7f3f263959fcc5c74570bc927d772cb96d560"
+    },
+    {
+      "path": "workflows/orders-ledger-google-sheets.json",
+      "bytes": 37222,
+      "sha256": "91fd17d0dd78143863bc29fd419c33e90f73bebd3435ed847d00afd0257ecbdc"
+    },
+    {
+      "path": "scripts/kill_resume.py",
+      "bytes": 16441,
+      "sha256": "bdfe80ef68b3f2ba14beb199cdf3f105c975dd33539e2512b00adf68dc348f8e"
+    },
+    {
+      "path": "tests/test_kill_resume.py",
+      "bytes": 6615,
+      "sha256": "645e19b9ee9dc71a48d356c23e45c4ec503a5fa9788c44ee5a52a99ae084d829"
+    },
+    {
+      "path": "demo-output/measurements-final.json",
+      "bytes": 5337,
+      "sha256": "f2088b6b7c301b26fa55559f02d87e755dd501fdf565a41a41087dd3c5cf86d0"
+    },
+    {
+      "path": "demo-output/sheets-final.sqlite3",
+      "bytes": 24576,
+      "sha256": "4a4abf0787f9118309feb9aae38d59fc6102f77ebf907d28210d10eda31d079b"
+    }
+  ]
+}

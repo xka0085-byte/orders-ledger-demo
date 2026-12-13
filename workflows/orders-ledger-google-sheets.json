@@ -1,0 +1,1263 @@
+{
+  "name": "Gareth | Orders + Ledger (Google Sheets, non-atomic demo)",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Order Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gareth-orders-ledger-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst order_id = String(body.order_id ?? '').trim();\nconst amount = Number(body.amount);\nif (!order_id || !Number.isFinite(amount) || amount < 0) throw new Error('order_id and nonnegative numeric amount are required');\nconst test_failure_stage = String(body.test_failure_stage ?? '');\nif (test_failure_stage && (test_failure_stage !== 'after_orders_append_before_ledger_update' || order_id !== 'order-2')) throw new Error('Test failure switch is reserved for order2');\nreturn [{json:{order_id, amount, operation_key:`create:${order_id}`, attempt_id:String($execution.id ?? 'manual'), test_failure_stage, original_writer_confirmed_dead:body.original_writer_confirmed_dead === true}}];"
+      }
+    },
+    {
+      "id": "ledger-read",
+      "name": "Read Ledger by order_id",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        300
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Ledger"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "order_id",
+              "lookupValue": "={{ $('Normalize Request').first().json.order_id }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {
+          "returnFirstMatch": false
+        }
+      }
+    },
+    {
+      "id": "gate",
+      "name": "Gate on Ledger state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Normalize Request').first().json;\nconst rows = $input.all().map(x => x.json).filter(x => String(x.order_id ?? '') === req.order_id);\nlet action = 'UNRESOLVED', reason = 'ledger_missing_or_ambiguous', prior_attempt = '';\nif (rows.length === 1) prior_attempt = String(rows[0].last_attempt ?? '');\nif (rows.length === 1) {\n  const row = rows[0], state = String(row.state ?? '');\n  if (String(row.operation_key ?? '') !== req.operation_key) reason = 'operation_key_mismatch';\n  else if (state === 'COMMITTED') {action = 'SKIP'; reason = 'already_committed';}\n  else if (state === 'PREPARED' && !String(row.last_attempt ?? '').trim()) {action = 'APPEND'; reason = 'fresh_prepared';}\n  else if (state === 'IN_FLIGHT' || state === 'NEEDS_REVIEW') {action = 'RECOVER'; reason = 'prior_dispatch_requires_reconciliation';}\n  else reason = 'unexpected_or_reused_ledger_state';\n}\nreturn [{json:{...req, action, reason, ledger_matches:rows.length, prior_attempt}}];"
+      }
+    },
+    {
+      "id": "should-append",
+      "name": "Fresh PREPARED?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "append-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "APPEND",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "mark-inflight",
+      "name": "Mark Ledger IN_FLIGHT",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        180
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Ledger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $('Normalize Request').first().json.order_id }}",
+            "state": "IN_FLIGHT",
+            "last_attempt": "={{ $('Normalize Request').first().json.attempt_id }}",
+            "operation_key": "={{ $('Normalize Request').first().json.operation_key }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_attempt",
+              "displayName": "last_attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "operation_key",
+              "displayName": "operation_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "append-order",
+      "name": "Append Orders",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        180
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $('Normalize Request').first().json.order_id }}",
+            "amount": "={{ $('Normalize Request').first().json.amount }}",
+            "operation_key": "={{ $('Normalize Request').first().json.operation_key }}",
+            "attempt_id": "={{ $('Normalize Request').first().json.attempt_id }}",
+            "written_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "operation_key",
+              "displayName": "operation_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "attempt_id",
+              "displayName": "attempt_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "written_at",
+              "displayName": "written_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "breakpoint",
+      "name": "Optional order2 post-append throw",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Normalize Request').first().json;\nif (req.order_id === 'order-2' && req.test_failure_stage === 'after_orders_append_before_ledger_update') throw new Error('DEMO_BREAKPOINT: Orders append returned; Ledger remains IN_FLIGHT. Stop and reconcile; do not retry append.');\nreturn [{json:{...req, appended:true}}];"
+      }
+    },
+    {
+      "id": "orders-read",
+      "name": "Read back Orders by order_id",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        180
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "order_id",
+              "lookupValue": "={{ $('Normalize Request').first().json.order_id }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {
+          "returnFirstMatch": false
+        }
+      }
+    },
+    {
+      "id": "count",
+      "name": "Count Orders read-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Normalize Request').first().json;\nconst matches = $input.all().map(x => x.json).filter(x => String(x.order_id ?? '') === req.order_id);\nconst matching = matches.filter(row => String(row.operation_key ?? '') === req.operation_key && Number(row.amount) === req.amount);\nconst order_count = matches.length;\nreturn [{json:{...req, order_count, matching_count:matching.length, verified_single:order_count === 1 && matching.length === 1}}];"
+      }
+    },
+    {
+      "id": "single",
+      "name": "Exactly one matching row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "verified-condition",
+              "leftValue": "={{ $json.verified_single }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "commit",
+      "name": "Mark Ledger COMMITTED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        80
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Ledger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $('Normalize Request').first().json.order_id }}",
+            "state": "COMMITTED",
+            "last_attempt": "={{ $('Normalize Request').first().json.attempt_id }}",
+            "operation_key": "={{ $('Normalize Request').first().json.operation_key }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_attempt",
+              "displayName": "last_attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "operation_key",
+              "displayName": "operation_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "review",
+      "name": "Mark Ledger NEEDS_REVIEW",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Ledger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $('Normalize Request').first().json.order_id }}",
+            "state": "NEEDS_REVIEW",
+            "last_attempt": "={{ $('Normalize Request').first().json.attempt_id }}",
+            "operation_key": "={{ $('Normalize Request').first().json.operation_key }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_attempt",
+              "displayName": "last_attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "operation_key",
+              "displayName": "operation_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "committed-result",
+      "name": "COMMITTED result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Normalize Request').first().json; return [{json:{order_id:req.order_id, result:'COMMITTED', order_count:1, operation_key:req.operation_key}}];"
+      }
+    },
+    {
+      "id": "review-result",
+      "name": "UNRESOLVED read-back result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Normalize Request').first().json; const count = $('Count Orders read-back').first().json; return [{json:{order_id:req.order_id, result:'UNRESOLVED', reason:'orders_readback_count_or_content_mismatch', order_count:count.order_count, matching_count:count.matching_count}}];"
+      }
+    },
+    {
+      "id": "respond-gated",
+      "name": "Respond SKIP or UNRESOLVED",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({order_id: $json.order_id, result: $json.action, reason: $json.reason, ledger_matches: $json.ledger_matches}) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-committed",
+      "name": "Respond COMMITTED",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2860,
+        80
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-review",
+      "name": "Respond UNRESOLVED read-back",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2860,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "recover-if",
+      "name": "Previously dispatched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "recover-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "RECOVER",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recover-read",
+      "name": "Recovery read Orders by order_id",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        420
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "order_id",
+              "lookupValue": "={{ $('Normalize Request').first().json.order_id }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {
+          "returnFirstMatch": false
+        }
+      }
+    },
+    {
+      "id": "recover-analyze",
+      "name": "Analyze recovery read-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Normalize Request').first().json;\nconst gate = $('Gate on Ledger state').first().json;\nconst rows = $input.all().map(x => x.json).filter(x => String(x.order_id ?? '') === req.order_id);\nconst matching = rows.filter(row => String(row.operation_key ?? '') === req.operation_key && Number(row.amount) === req.amount && String(row.attempt_id ?? '') === gate.prior_attempt);\nconst exactly_one = rows.length === 1 && matching.length === 1;\nconst writer_dead = req.original_writer_confirmed_dead === true && gate.prior_attempt.length > 0 && gate.prior_attempt !== req.attempt_id;\nconst action = exactly_one && writer_dead ? 'COMMIT_RECOVERY' : (rows.length > 1 || rows.length === 1 && !exactly_one ? 'NEEDS_REVIEW' : 'UNRESOLVED');\nconst reason = action === 'COMMIT_RECOVERY' ? 'prior_append_verified_and_writer_dead' : rows.length === 0 ? 'empty_lookup_does_not_prove_no_dispatch' : !writer_dead && exactly_one ? 'original_writer_not_confirmed_dead' : 'orders_count_or_content_mismatch';\nreturn [{json:{order_id:req.order_id, action, result: action === 'COMMIT_RECOVERY' ? 'COMMITTED' : 'UNRESOLVED', reason, order_count:rows.length, matching_count:matching.length, original_writer_confirmed_dead:writer_dead}}];"
+      }
+    },
+    {
+      "id": "recover-commit-if",
+      "name": "Recovery commit verified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "recover-commit-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "COMMIT_RECOVERY",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recover-review-if",
+      "name": "Recovery anomaly?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        540
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "recover-review-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "NEEDS_REVIEW",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recover-review",
+      "name": "Recovery mark NEEDS_REVIEW",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2200,
+        540
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Ledger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $('Normalize Request').first().json.order_id }}",
+            "state": "NEEDS_REVIEW",
+            "last_attempt": "={{ $('Gate on Ledger state').first().json.prior_attempt }}",
+            "operation_key": "={{ $('Normalize Request').first().json.operation_key }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_attempt",
+              "displayName": "last_attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "operation_key",
+              "displayName": "operation_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "recover-result",
+      "name": "Respond recovery result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2420,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Analyze recovery read-back').first().json) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "recover-commit",
+      "name": "Recovery mark COMMITTED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1980,
+        400
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Orders Ledger demo spreadsheet - select after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Ledger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $('Normalize Request').first().json.order_id }}",
+            "state": "COMMITTED",
+            "last_attempt": "={{ $('Gate on Ledger state').first().json.prior_attempt }}",
+            "operation_key": "={{ $('Normalize Request').first().json.operation_key }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_attempt",
+              "displayName": "last_attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "operation_key",
+              "displayName": "operation_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Order Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Read Ledger by order_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Ledger by order_id": {
+      "main": [
+        [
+          {
+            "node": "Gate on Ledger state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate on Ledger state": {
+      "main": [
+        [
+          {
+            "node": "Fresh PREPARED?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fresh PREPARED?": {
+      "main": [
+        [
+          {
+            "node": "Mark Ledger IN_FLIGHT",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Previously dispatched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Ledger IN_FLIGHT": {
+      "main": [
+        [
+          {
+            "node": "Append Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Orders": {
+      "main": [
+        [
+          {
+            "node": "Optional order2 post-append throw",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Optional order2 post-append throw": {
+      "main": [
+        [
+          {
+            "node": "Read back Orders by order_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read back Orders by order_id": {
+      "main": [
+        [
+          {
+            "node": "Count Orders read-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Orders read-back": {
+      "main": [
+        [
+          {
+            "node": "Exactly one matching row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exactly one matching row?": {
+      "main": [
+        [
+          {
+            "node": "Mark Ledger COMMITTED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Ledger NEEDS_REVIEW",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Ledger COMMITTED": {
+      "main": [
+        [
+          {
+            "node": "COMMITTED result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "COMMITTED result": {
+      "main": [
+        [
+          {
+            "node": "Respond COMMITTED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Ledger NEEDS_REVIEW": {
+      "main": [
+        [
+          {
+            "node": "UNRESOLVED read-back result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "UNRESOLVED read-back result": {
+      "main": [
+        [
+          {
+            "node": "Respond UNRESOLVED read-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Previously dispatched?": {
+      "main": [
+        [
+          {
+            "node": "Recovery read Orders by order_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond SKIP or UNRESOLVED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery read Orders by order_id": {
+      "main": [
+        [
+          {
+            "node": "Analyze recovery read-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze recovery read-back": {
+      "main": [
+        [
+          {
+            "node": "Recovery commit verified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery commit verified?": {
+      "main": [
+        [
+          {
+            "node": "Recovery mark COMMITTED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recovery anomaly?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery mark COMMITTED": {
+      "main": [
+        [
+          {
+            "node": "COMMITTED result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery anomaly?": {
+      "main": [
+        [
+          {
+            "node": "Recovery mark NEEDS_REVIEW",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond recovery result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery mark NEEDS_REVIEW": {
+      "main": [
+        [
+          {
+            "node": "Respond recovery result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": []
+}
