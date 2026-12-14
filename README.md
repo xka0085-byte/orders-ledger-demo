@@ -54,7 +54,11 @@ These are the **observed final counts from the local synthetic run** in `demo-ou
 
 ### v0.1.1 recovery read-back guard
 
-`recover()` promotes a destination row to `COMMITTED` only when **exactly one** row exists for that `order_id` and that row's amount, stable `operation_key`, and `attempt_id` match the original Ledger intent. Otherwise it returns `NEEDS_REVIEW_CONTENT_MISMATCH`, persists `Ledger.state=NEEDS_REVIEW`, and makes **zero** extra dispatches. Three negative controls assert that each of these cases stays in NEEDS_REVIEW, including after a second recovery call: two matching rows; one row with amount `200` when the durable fixture expectation is `100`; one row with a different attempt ID. For real data, obtain the expected amount from the durable original order rather than a retry request. Run all six tests with the command above.
+`recover()` promotes a destination row to `COMMITTED` only when **exactly one** row exists for that `order_id` and that row's amount, stable `operation_key`, and `attempt_id` match the original Ledger intent. Otherwise it returns `NEEDS_REVIEW_CONTENT_MISMATCH`, persists `Ledger.state=NEEDS_REVIEW`, and makes **zero** extra dispatches. Three negative controls assert that each of these cases stays in NEEDS_REVIEW, including after a second recovery call: two matching rows; one row with amount `200` when the durable fixture expectation is `100`; one row with a different attempt ID. For real data, obtain the expected amount from the durable original order rather than a retry request. Run all six local kill-resume tests with the command above.
+
+### v0.1.2 first append read-back guard
+
+The n8n `Count Orders read-back` node now verifies the append's **own attempt identity** as well as `operation_key` and amount before the `Exactly one matching row?` route. `tests/test_workflow_readback.py` executes that exact Code-node JavaScript with simulated node input and traces the actual JSON graph branch: duplicate rows, wrong amount, and wrong attempt ID each fail verification and route to `Mark Ledger NEEDS_REVIEW`; one correct row routes to `Mark Ledger COMMITTED`. These are **offline Code-node/graph tests**, not a Google-authorized Sheets run. Run `python -B -m unittest discover -s tests -p 'test_*.py' -v` to run both suites.
 
 ## Claims and non-goals
 

@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "README.md",
-      "bytes": 9306,
-      "sha256": "7bf4d49eef7ec79765e72c5a3e8b2742a07990b03694207b90dfab434b538822"
+      "bytes": 10012,
+      "sha256": "bafe6d0ae0cf34f0b75305b3e622fbea7cc5052c41a4a5b4df0d6d890c83f110"
     },
     {
       "path": "fixtures/Orders-Ledger-template.xlsx",
@@ -25,8 +25,8 @@
     },
     {
       "path": "workflows/orders-ledger-google-sheets.json",
-      "bytes": 37222,
-      "sha256": "91fd17d0dd78143863bc29fd419c33e90f73bebd3435ed847d00afd0257ecbdc"
+      "bytes": 37273,
+      "sha256": "1b18dd5169ba8ed849bc9fe9eba7b1dc306561aea86f7db8c3921ee0cd0d23ee"
     },
     {
       "path": "scripts/kill_resume.py",
@@ -47,8 +47,13 @@
       "path": "demo-output/sheets-final.sqlite3",
       "bytes": 24576,
       "sha256": "4a4abf0787f9118309feb9aae38d59fc6102f77ebf907d28210d10eda31d079b"
+    },
+    {
+      "path": "tests/test_workflow_readback.py",
+      "bytes": 4867,
+      "sha256": "d174809e7278813086e0a0490504dd01fff5af64822f96d7be1ec8d9cb2cc4be"
     }
   ],
-  "release": "v0.1.1",
-  "note": "Strict recovery read-back and three NEEDS_REVIEW negative controls; binary fixture remains the v0.1.0 demonstrator snapshot."
+  "release": "v0.1.2",
+  "note": "Strict Ledger read-back and first-append attempt identity verification with one positive control and three NEEDS_REVIEW negative controls."
 }

@@ -354,7 +354,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const req = $('Normalize Request').first().json;\nconst matches = $input.all().map(x => x.json).filter(x => String(x.order_id ?? '') === req.order_id);\nconst matching = matches.filter(row => String(row.operation_key ?? '') === req.operation_key && Number(row.amount) === req.amount);\nconst order_count = matches.length;\nreturn [{json:{...req, order_count, matching_count:matching.length, verified_single:order_count === 1 && matching.length === 1}}];"
+        "jsCode": "const req = $('Normalize Request').first().json;\nconst matches = $input.all().map(x => x.json).filter(x => String(x.order_id ?? '') === req.order_id);\nconst matching = matches.filter(row => String(row.operation_key ?? '') === req.operation_key && Number(row.amount) === req.amount && String(row.attempt_id ?? '') === req.attempt_id);\nconst order_count = matches.length;\nreturn [{json:{...req, order_count, matching_count:matching.length, verified_single:order_count === 1 && matching.length === 1}}];"
       }
     },
     {
